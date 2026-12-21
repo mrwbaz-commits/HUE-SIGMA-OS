@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "module": {
+    "id": "simulation-3d",
+    "name": "3D simulation",
+    "status": "source-required",
+    "description": "Engineering, scientific and 3D simulation tools.",
+    "blocker": "The legacy archive contains candidate simulation code, but its duplicate snapshots and lack of tests prevent safe feature promotion."
+  },
+  "apps": []
+}

@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "module": {
+    "id": "ai-routing",
+    "name": "AI model routing",
+    "status": "source-required",
+    "description": "Multi-provider model routing and provider policy.",
+    "blocker": "The accessible repositories do not contain the referenced agriculture router implementation."
+  },
+  "apps": []
+}

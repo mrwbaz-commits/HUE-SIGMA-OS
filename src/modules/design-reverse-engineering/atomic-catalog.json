@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "module": {
+    "id": "design-reverse-engineering",
+    "name": "Design & reverse engineering",
+    "status": "source-required",
+    "description": "Design and reverse-engineering workflows.",
+    "blocker": "No verified implementation was present in the accessible repositories."
+  },
+  "apps": []
+}

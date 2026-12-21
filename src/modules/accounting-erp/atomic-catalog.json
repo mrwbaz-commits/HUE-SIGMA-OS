@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "module": {
+    "id": "accounting-erp",
+    "name": "Accounting & ERP",
+    "status": "source-required",
+    "description": "Accounting and enterprise resource planning workflows.",
+    "blocker": "No verified accounting or ERP implementation was present in the accessible sources."
+  },
+  "apps": []
+}
