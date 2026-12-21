@@ -3,9 +3,17 @@
   "module": {
     "id": "accounting-erp",
     "name": "Accounting & ERP",
-    "status": "source-required",
-    "description": "Accounting and enterprise resource planning workflows.",
-    "blocker": "No verified accounting or ERP implementation was present in the accessible sources."
+    "status": "available",
+    "description": "Six-element unit costing derived from the MIRO ERP costing engine."
   },
-  "apps": []
+  "apps": [
+    {
+      "id": "unit-costing",
+      "name": "Unit costing",
+      "description": "Calculate unit cost from user-provided materials, labor, packaging, overhead, and wastage.",
+      "route": "/modules/accounting-erp/unit-costing",
+      "permission": "accounting.costing.calculate",
+      "status": "available"
+    }
+  ]
 }

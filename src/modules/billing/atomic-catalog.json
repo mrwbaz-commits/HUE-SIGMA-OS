@@ -11,6 +11,7 @@
       "id": "packages",
       "name": "Packages",
       "description": "Browse packages configured in Supabase.",
+      "route": "/billing/packages",
       "permission": "billing.packages.read",
       "status": "available"
     },
@@ -18,6 +19,7 @@
       "id": "subscriptions",
       "name": "Subscriptions",
       "description": "Browse subscriptions visible to the signed-in account.",
+      "route": "/billing/subscriptions",
       "permission": "billing.subscriptions.read",
       "status": "available"
     }

@@ -11,13 +11,15 @@
       "id": "overview",
       "name": "Overview",
       "description": "Workspace connection and module readiness.",
+      "route": "/workspace/overview",
       "permission": "workspace.overview.read",
       "status": "available"
     },
     {
       "id": "module-catalog",
       "name": "Module catalog",
-      "description": "Discover available and source-required modules.",
+      "description": "Discover available modules and their interactive routes.",
+      "route": "/workspace/catalog",
       "permission": "workspace.catalog.read",
       "status": "available"
     }

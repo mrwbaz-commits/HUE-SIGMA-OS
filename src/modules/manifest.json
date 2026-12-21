@@ -7,6 +7,8 @@
     { "id": "accounting-erp", "catalog": "accounting-erp/atomic-catalog.json" },
     { "id": "simulation-3d", "catalog": "simulation-3d/atomic-catalog.json" },
     { "id": "design-reverse-engineering", "catalog": "design-reverse-engineering/atomic-catalog.json" },
-    { "id": "themes-i18n", "catalog": "themes-i18n/atomic-catalog.json" }
+    { "id": "themes-i18n", "catalog": "themes-i18n/atomic-catalog.json" },
+    { "id": "digital-media", "catalog": "digital-media/atomic-catalog.json" },
+    { "id": "global-trade", "catalog": "global-trade/atomic-catalog.json" }
   ]
 }
