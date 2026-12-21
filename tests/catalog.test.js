@@ -11,6 +11,7 @@ const manifest = JSON.parse(await readFile(
 test("every declared module has a valid atomic catalog", async () => {
   const ids = new Set();
   const permissions = new Set();
+  const routes = new Set();
   for (const entry of manifest.modules) {
     assert.equal(ids.has(entry.id), false, `duplicate module id: ${entry.id}`);
     ids.add(entry.id);
@@ -19,7 +20,12 @@ test("every declared module has a valid atomic catalog", async () => {
       "utf8",
     ));
     assert.doesNotThrow(() => validateModuleCatalog(catalog, entry.id));
+    assert.equal(catalog.module.status, "available", `${entry.id} must not be a placeholder`);
+    assert.ok(catalog.apps.length > 0, `${entry.id} must declare a working app`);
+    assert.ok(catalog.apps.every((app) => app.status === "available"), `${entry.id} has unavailable apps`);
     for (const app of catalog.apps) {
+      assert.equal(routes.has(app.route), false, `duplicate app route: ${app.route}`);
+      routes.add(app.route);
       if (app.status === "available") permissions.add(app.permission);
     }
   }

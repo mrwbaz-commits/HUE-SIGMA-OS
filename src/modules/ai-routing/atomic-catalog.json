@@ -3,9 +3,17 @@
   "module": {
     "id": "ai-routing",
     "name": "AI model routing",
-    "status": "source-required",
-    "description": "Multi-provider model routing and provider policy.",
-    "blocker": "The accessible repositories do not contain the referenced agriculture router implementation."
+    "status": "available",
+    "description": "Task-aware multi-provider routing, failover, and optional response fusion through a Supabase Edge Function."
   },
-  "apps": []
+  "apps": [
+    {
+      "id": "model-orchestrator",
+      "name": "Model orchestrator",
+      "description": "Route prompts securely to configured provider keys stored as Supabase function secrets.",
+      "route": "/modules/ai-routing/model-orchestrator",
+      "permission": "ai.routing.use",
+      "status": "available"
+    }
+  ]
 }

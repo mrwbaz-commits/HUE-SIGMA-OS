@@ -1,5 +1,6 @@
 const moduleIdPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const permissionPattern = /^[a-z0-9]+(?:[.-][a-z0-9]+)*$/;
+const routePattern = /^\/[a-z0-9]+(?:[/-][a-z0-9]+)*$/;
 
 export async function loadCatalog(fetcher = fetch) {
   const manifestResponse = await fetcher("./src/modules/manifest.json");
@@ -49,6 +50,7 @@ export function validateModuleCatalog(catalog, expectedId) {
   }
 
   const appIds = new Set();
+  const appRoutes = new Set();
   for (const app of catalog.apps) {
     if (
       !app
@@ -56,12 +58,16 @@ export function validateModuleCatalog(catalog, expectedId) {
       || typeof app.name !== "string"
       || typeof app.description !== "string"
       || !permissionPattern.test(app.permission)
+      || typeof app.route !== "string"
+      || !routePattern.test(app.route)
       || appIds.has(app.id)
+      || appRoutes.has(app.route)
       || !["available", "source-required"].includes(app.status)
     ) {
       throw new Error(`Catalog "${expectedId}" contains an invalid app.`);
     }
     appIds.add(app.id);
+    appRoutes.add(app.route);
   }
 
   if (catalog.module.status === "source-required" && typeof catalog.module.blocker !== "string") {

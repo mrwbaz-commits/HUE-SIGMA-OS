@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "module": {
+    "id": "digital-media",
+    "name": "Digital Media Network",
+    "status": "available",
+    "description": "Local media preview and subtitle conversion utilities."
+  },
+  "apps": [
+    {
+      "id": "media-workbench",
+      "name": "Media workbench",
+      "description": "Preview a local media file and convert supplied SRT subtitles to WebVTT without uploading data.",
+      "route": "/modules/digital-media/media-workbench",
+      "permission": "media.local.process",
+      "status": "available"
+    }
+  ]
+}

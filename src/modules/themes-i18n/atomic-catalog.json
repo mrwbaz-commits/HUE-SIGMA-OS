@@ -3,9 +3,17 @@
   "module": {
     "id": "themes-i18n",
     "name": "Themes & localization",
-    "status": "source-required",
-    "description": "Theme customization and translated interface content.",
-    "blocker": "The archive includes a translation engine and theme code, but no verified localization catalog or tested integration."
+    "status": "available",
+    "description": "Live light/dark theme selection and English/Arabic language direction."
   },
-  "apps": []
+  "apps": [
+    {
+      "id": "theme-language",
+      "name": "Theme & language",
+      "description": "Change the current interface theme and switch between left-to-right and right-to-left layout.",
+      "route": "/modules/themes-i18n/theme-language",
+      "permission": "preferences.customize",
+      "status": "available"
+    }
+  ]
 }
