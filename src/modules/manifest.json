@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "modules": [
+    { "id": "workspace", "catalog": "workspace/atomic-catalog.json" },
+    { "id": "billing", "catalog": "billing/atomic-catalog.json" },
+    { "id": "ai-routing", "catalog": "ai-routing/atomic-catalog.json" },
+    { "id": "accounting-erp", "catalog": "accounting-erp/atomic-catalog.json" },
+    { "id": "simulation-3d", "catalog": "simulation-3d/atomic-catalog.json" },
+    { "id": "design-reverse-engineering", "catalog": "design-reverse-engineering/atomic-catalog.json" },
+    { "id": "themes-i18n", "catalog": "themes-i18n/atomic-catalog.json" }
+  ]
+}
