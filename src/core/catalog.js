@@ -1,13 +1,56 @@
+import { getSupabaseClient } from "./supabase.js";
+
 const idPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const permissionPattern = /^[a-z0-9]+(?:[.-][a-z0-9]+)*$/;
 const supportedViews = new Set(["overview", "catalog", "supabase-table", "module-workspace"]);
 
-export async function loadCatalog(fetcher = fetch) {
-  const response = await fetcher("./src/modules/atomic-catalog.json");
-  if (!response.ok) {
-    throw new Error(`Unable to load atomic catalog (${response.status}).`);
+export async function loadCatalog(fetcher = null) {
+  // إذا تم تمرير fetcher مخصص للاختبارات الآلية فقط
+  if (typeof fetcher === "function") {
+    const response = await fetcher("./src/modules/atomic-catalog.json");
+    if (!response.ok) {
+      throw new Error(`Unable to load atomic catalog (${response.status}).`);
+    }
+    const catalog = await response.json();
+    validateAtomicCatalog(catalog);
+    return catalog.modules;
   }
-  const catalog = await response.json();
+
+  const supabase = getSupabaseClient();
+  if (!supabase) {
+    return [];
+  }
+
+  // التحقق من الجلسة وتفعيل صلاحية المالك الحصري لأول حساب يسجل الدخول
+  const { data: { session } } = await supabase.auth.getSession();
+  if (!session) {
+    return []; // وضع الزائر العام: لا يتم كشف أي وحدة من كتالوج قمرة القيادة
+  }
+
+  await supabase.rpc("claim_initial_cockpit_owner");
+
+  // جلب الكتالوج السري المحمي بسياسة RLS للمالك فقط
+  const { data, error } = await supabase
+    .from("cockpit_catalog")
+    .select("*")
+    .eq("is_active", true);
+
+  if (error || !Array.isArray(data)) {
+    return [];
+  }
+
+  const catalog = {
+    schemaVersion: 1,
+    modules: data.map((row) => ({
+      id: row.module_key,
+      name: row.title,
+      description: row.metadata?.description ?? "",
+      status: "available",
+      apps: row.metadata?.apps ?? [],
+      references: row.metadata?.references ?? []
+    }))
+  };
+
   validateAtomicCatalog(catalog);
   return catalog.modules;
 }
@@ -42,6 +85,7 @@ export function validateAtomicCatalog(catalog) {
     }
 
     for (const reference of module.references ?? []) {
+      
       let referenceUrl;
       try {
         referenceUrl = new URL(reference.url);
