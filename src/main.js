@@ -43,6 +43,8 @@ const state = {
   catalogSearch: "",
   pageData: null,
   pageError: "",
+  connectionStatus: client.configured ? "checking" : "unconfigured",
+  connectionError: "",
   busy: false,
   workspaceOutput: {},
   workspaceValues: {},
@@ -108,13 +110,49 @@ function renderConnectionPanel() {
       </div>
     `;
   }
+  const statusClass = state.connectionStatus === "connected"
+    ? "is-online"
+    : state.connectionStatus === "offline" || state.connectionStatus === "error"
+      ? "is-offline"
+      : "is-warning";
+  const statusLabel = state.connectionStatus === "connected"
+    ? "Supabase reachable"
+    : state.connectionStatus === "offline"
+      ? "Supabase unreachable"
+      : state.connectionStatus === "error"
+        ? "Supabase check failed"
+      : "Checking connection";
   return `
     <form class="sign-in-form" id="sign-in-form">
-      <div class="connection-heading"><span class="status-dot is-online"></span><strong>Supabase ready</strong></div>
+      <div class="connection-heading"><span class="status-dot ${statusClass}"></span><strong>${statusLabel}</strong></div>
       <label>Email<input name="email" type="email" autocomplete="username" required></label>
       <label>Password<input name="password" type="password" autocomplete="current-password" required></label>
       <button class="button button-small button-full" type="submit" ${state.busy ? "disabled" : ""}>Sign in</button>
     </form>
+  `;
+}
+
+function renderConnectionStatus() {
+  const statusText = {
+    checking: "Checking Supabase",
+    connected: "Supabase reachable",
+    offline: "Supabase unreachable",
+    error: "Supabase check failed",
+    unconfigured: "Supabase not configured",
+  }[state.connectionStatus];
+  const statusClass = state.connectionStatus === "connected"
+    ? "is-online"
+    : state.connectionStatus === "checking" || state.connectionStatus === "unconfigured"
+      ? "is-warning"
+      : "is-offline";
+  const authStatus = state.session?.user?.email
+    ? `Signed in · ${escapeHtml(state.session.user.email)}`
+    : "Signed out";
+  return `
+    <div class="topbar-status" role="status" aria-live="polite">
+      <span class="status-dot ${statusClass}"></span>
+      <span><strong>${statusText}</strong><small>Auth · ${authStatus}</small>${state.connectionError ? `<small>${escapeHtml(state.connectionError)}</small>` : ""}</span>
+    </div>
   `;
 }
 
@@ -299,7 +337,7 @@ function render() {
     <main class="main-panel">
       <header class="topbar">
         <div class="breadcrumb"><span>HUE-SIGMA OS</span><span class="breadcrumb-separator">/</span><strong>${escapeHtml(appForRoute(state.activePage)?.name ?? "Workspace")}</strong></div>
-        <div class="topbar-status"><span class="status-dot ${client.configured ? "is-online" : "is-warning"}"></span>${client.configured ? "Backend configured" : "Local catalog"}</div>
+        ${renderConnectionStatus()}
       </header>
       <div class="content">
         ${state.pageError && state.activePage === "overview" ? `<div class="notice notice-error" role="alert">${escapeHtml(state.pageError)}</div>` : ""}
@@ -346,11 +384,7 @@ async function loadPageData(app) {
   state.pageError = "";
   render();
   try {
-    const query = new URLSearchParams({
-      select: app.select,
-      order: "created_at.desc",
-    });
-    state.pageData = await client.select(app.table, query.toString());
+    state.pageData = await client.select(app.table, app.select);
   } catch (error) {
     state.pageError = error.message;
   }
@@ -416,9 +450,9 @@ async function handleWorkspaceSubmit(event) {
         state.molecule = await fetchPubChemCompound(String(formData.get("query") ?? ""));
         output = "Compound properties and coordinates retrieved from PubChem.";
       } else if (moduleId === "ai-routing") {
-        const result = await client.request("/functions/v1/ai-router", {
-          method: "POST",
-          body: { prompt: String(formData.get("prompt") ?? ""), fusion: formData.get("fusion") === "on" },
+        const result = await client.invoke("ai-router", {
+          prompt: String(formData.get("prompt") ?? ""),
+          fusion: formData.get("fusion") === "on",
         });
         const fusionNote = result.fusionRequested
           ? result.fusionApplied
@@ -490,7 +524,6 @@ async function handleSignIn(event) {
     state.permissions = await client.getPermissions();
     state.activePage = "overview";
   } catch (error) {
-    state.session = client.session;
     state.pageError = error.message;
   } finally {
     state.busy = false;
@@ -519,16 +552,35 @@ async function handleSignOut() {
 async function start() {
   try {
     state.modules = await loadCatalog();
-    state.session = client.session;
+    if (client.configured) {
+      state.session = await client.getSession();
+      await checkSupabaseConnection();
+      window.setInterval(() => void checkSupabaseConnection(), 30_000);
+      window.addEventListener("online", () => void checkSupabaseConnection());
+      window.addEventListener("offline", () => {
+        state.connectionStatus = "offline";
+        state.connectionError = "Browser reports that this device is offline.";
+        render();
+      });
+      client.onAuthStateChange((_event, session) => {
+        state.session = session;
+        if (!session) {
+          state.permissions = [];
+          state.pageData = null;
+          state.activePage = "overview";
+        } else {
+          window.setTimeout(() => {
+            void refreshPermissions();
+          }, 0);
+        }
+        render();
+      });
+    }
     themeEngine.apply(state.preferences.theme);
     document.documentElement.lang = state.preferences.language;
     document.documentElement.dir = "ltr";
     if (client.configured && state.session) {
-      try {
-        state.permissions = await client.getPermissions();
-      } catch (error) {
-        state.pageError = error.message;
-      }
+      await refreshPermissions();
     }
     const initialRoute = location.hash ? location.hash.slice(1) : "overview";
     if (!await navigate(initialRoute, { historyMode: "replace" })) {
@@ -537,6 +589,36 @@ async function start() {
   } catch (error) {
     root.innerHTML = `<main class="fatal-error"><p class="eyebrow">HUE-SIGMA OS</p><h1>Workspace could not start</h1><p>${escapeHtml(error.message)}</p></main>`;
   }
+}
+
+async function checkSupabaseConnection() {
+  if (!client.configured) {
+    state.connectionStatus = "unconfigured";
+    return;
+  }
+  state.connectionStatus = "checking";
+  render();
+  try {
+    await client.checkConnection();
+    state.connectionStatus = "connected";
+    state.connectionError = "";
+  } catch (error) {
+    state.connectionStatus = error.name === "SupabaseHealthCheckError" ? "error" : "offline";
+    state.connectionError = error.message;
+  }
+  render();
+}
+
+async function refreshPermissions() {
+  if (!client.configured || !state.session) return;
+  try {
+    state.permissions = await client.getPermissions();
+    state.pageError = "";
+  } catch (error) {
+    state.permissions = [];
+    state.pageError = error.message;
+  }
+  render();
 }
 
 window.addEventListener("popstate", () => {

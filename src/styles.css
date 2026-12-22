@@ -86,6 +86,7 @@ a { color: inherit; text-decoration: none; }
 .status-dot { width: 7px; height: 7px; flex: 0 0 7px; margin-top: 3px; border-radius: 50%; background: #667087; }
 .status-dot.is-online { background: var(--teal); box-shadow: 0 0 9px rgba(105,226,199,.35); }
 .status-dot.is-warning { background: var(--amber); }
+.status-dot.is-offline { background: #ff8291; box-shadow: 0 0 9px rgba(255,130,145,.3); }
 .sign-in-form { display: grid; gap: 10px; }
 .sign-in-form label { display: grid; gap: 5px; color: #aab2c4; font-size: 10px; }
 .sign-in-form input {
@@ -113,6 +114,9 @@ a { color: inherit; text-decoration: none; }
 .breadcrumb strong { color: #dce1ed; font-weight: 560; }
 .breadcrumb-separator { color: #4c5569; }
 .topbar-status { display: flex; align-items: center; gap: 8px; color: #9ca5b8; font-size: 10px; }
+.topbar-status > span:last-child { display: grid; gap: 3px; }
+.topbar-status strong { color: #c6ccda; font-size: 10px; font-weight: 600; }
+.topbar-status small { color: var(--muted); font-size: 9px; }
 .content { max-width: 1400px; margin: 0 auto; padding: 49px clamp(22px, 4vw, 58px) 70px; }
 .welcome-row { display: flex; align-items: flex-end; justify-content: space-between; gap: 28px; }
 .eyebrow { margin: 0 0 12px; color: var(--violet); }

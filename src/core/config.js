@@ -6,6 +6,6 @@ export function createConfig(env = {}) {
 }
 
 export const config = createConfig({
-  ...(import.meta.env ?? {}),
   ...(globalThis.__HUE_SIGMA_ENV__ ?? {}),
+  ...(import.meta.env ?? {}),
 });
