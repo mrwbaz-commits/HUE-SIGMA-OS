@@ -1,5 +1,41 @@
 const identifierPattern = /^[a-z0-9][a-z0-9._-]*$/i;
+const modelPattern = /^[a-z0-9][a-z0-9._:/-]*$/i;
 const supportedRoles = new Set(["system", "developer", "user", "assistant", "tool"]);
+const taskMatchers = [
+  ["science", /(science|chemical|chemistry|pharma|molecule|scientific|صيدل|كيمياء|دواء)/i],
+  ["coding", /(code|coding|program|debug|api|sql|typescript|برمجة|كود)/i],
+];
+const providerPriorities = {
+  science: ["gemini", "anthropic", "openai", "deepseek", "xai"],
+  coding: ["openai", "anthropic", "deepseek", "gemini", "xai"],
+  general: ["anthropic", "gemini", "openai", "xai", "deepseek"],
+};
+
+export function classifyAiTask(prompt) {
+  if (typeof prompt !== "string") {
+    throw new TypeError("AI task classification requires a string prompt.");
+  }
+  for (const [task, pattern] of taskMatchers) {
+    if (pattern.test(prompt)) return task;
+  }
+  return "general";
+}
+
+export function orderProviders(providers, task = "general") {
+  if (!Array.isArray(providers)) {
+    throw new TypeError("Provider candidates must be an array.");
+  }
+  const priority = providerPriorities[task] ?? providerPriorities.general;
+  return providers
+    .map((provider, index) => ({ provider, index }))
+    .sort((left, right) => {
+      const leftRank = priority.indexOf(left.provider.id);
+      const rightRank = priority.indexOf(right.provider.id);
+      return (leftRank < 0 ? Infinity : leftRank) - (rightRank < 0 ? Infinity : rightRank)
+        || left.index - right.index;
+    })
+    .map(({ provider }) => provider);
+}
 
 export class ModelRouter {
   constructor({ providerOrder = [] } = {}) {
@@ -29,7 +65,7 @@ export class ModelRouter {
       if (
         !model
         || typeof model.id !== "string"
-        || !identifierPattern.test(model.id)
+        || !modelPattern.test(model.id)
         || !Array.isArray(model.capabilities)
         || model.capabilities.length === 0
         || model.capabilities.some((capability) => typeof capability !== "string" || !identifierPattern.test(capability))
@@ -56,7 +92,7 @@ export class ModelRouter {
     if (provider !== undefined && (typeof provider !== "string" || !identifierPattern.test(provider))) {
       throw new TypeError("Requested provider id is invalid.");
     }
-    if (model !== undefined && (typeof model !== "string" || !identifierPattern.test(model))) {
+    if (model !== undefined && (typeof model !== "string" || !modelPattern.test(model))) {
       throw new TypeError("Requested model id is invalid.");
     }
     if (typeof capability !== "string" || !identifierPattern.test(capability)) {

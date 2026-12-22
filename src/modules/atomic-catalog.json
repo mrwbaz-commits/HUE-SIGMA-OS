@@ -4,8 +4,8 @@
     {
       "id": "workspace",
       "name": "Workspace",
-      "description": "Workspace overview and module discovery.",
       "status": "available",
+      "description": "Workspace overview and module discovery.",
       "apps": [
         {
           "id": "overview",
@@ -20,7 +20,7 @@
           "id": "module-catalog",
           "route": "catalog",
           "name": "Module catalog",
-          "description": "Discover available and source-required modules.",
+          "description": "Discover available modules and their interactive routes.",
           "view": "catalog",
           "permission": null,
           "status": "available"
@@ -30,8 +30,8 @@
     {
       "id": "billing",
       "name": "Packages & subscriptions",
-      "description": "Read plans and subscriptions from the connected Supabase project.",
       "status": "available",
+      "description": "Read plans and subscriptions from the connected Supabase project.",
       "apps": [
         {
           "id": "packages",
@@ -42,6 +42,7 @@
           "table": "packages",
           "select": "id,name,description,active,created_at",
           "permission": "billing.packages.read",
+          "navigation": true,
           "status": "available"
         },
         {
@@ -53,6 +54,7 @@
           "table": "subscriptions",
           "select": "id,status,current_period_start,current_period_end,package:packages(name)",
           "permission": "billing.subscriptions.read",
+          "navigation": true,
           "status": "available"
         }
       ]
@@ -60,42 +62,138 @@
     {
       "id": "ai-routing",
       "name": "AI model routing",
-      "description": "Multi-provider model routing and provider policy.",
-      "status": "source-required",
-      "blocker": "No verified multi-provider agriculture router or provider adapters were present in the accessible sources.",
-      "apps": []
+      "status": "available",
+      "description": "Task-aware multi-provider routing, failover, and optional response fusion through a Supabase Edge Function.",
+      "apps": [
+        {
+          "id": "model-orchestrator",
+          "route": "ai-routing",
+          "name": "Model orchestrator",
+          "description": "Route prompts securely to configured provider keys stored as Supabase function secrets.",
+          "view": "module-workspace",
+          "permission": "ai.routing.use",
+          "navigation": false,
+          "status": "available"
+        }
+      ]
     },
     {
       "id": "accounting-erp",
       "name": "Accounting & ERP",
-      "description": "Accounting and enterprise resource planning workflows.",
-      "status": "source-required",
-      "blocker": "No verified ERP implementation was present; the journal core provides only a double-entry invariant.",
-      "apps": []
+      "status": "available",
+      "description": "Six-element unit costing derived from the MIRO ERP costing engine.",
+      "apps": [
+        {
+          "id": "unit-costing",
+          "route": "accounting-erp",
+          "name": "Unit costing",
+          "description": "Calculate unit cost from user-provided materials, labor, packaging, overhead, and wastage.",
+          "view": "module-workspace",
+          "permission": "accounting.costing.calculate",
+          "navigation": false,
+          "status": "available"
+        }
+      ]
     },
     {
       "id": "simulation-3d",
-      "name": "Scientific & 3D simulation",
-      "description": "Engineering, scientific and 3D simulation tools.",
-      "status": "source-required",
-      "blocker": "The legacy archive contains duplicate simulation prototypes without supporting tests or validated scientific references.",
-      "apps": []
+      "name": "Scientific structures",
+      "status": "available",
+      "description": "Live molecular properties and 3D coordinates retrieved from NCBI PubChem.",
+      "references": [
+        {
+          "name": "NCBI PubChem PUG REST",
+          "url": "https://pubchem.ncbi.nlm.nih.gov/docs/pug-rest"
+        },
+        {
+          "name": "NCBI PubChem Compound records",
+          "url": "https://pubchem.ncbi.nlm.nih.gov/"
+        }
+      ],
+      "apps": [
+        {
+          "id": "compound-viewer",
+          "route": "simulation-3d",
+          "name": "Molecular structure viewer",
+          "description": "Search PubChem compound records and rotate their published 3D coordinates.",
+          "view": "module-workspace",
+          "permission": "simulation.compounds.read",
+          "navigation": false,
+          "status": "available"
+        }
+      ]
     },
     {
       "id": "design-reverse-engineering",
       "name": "Design & reverse engineering",
-      "description": "Parametric design and reverse-engineering workflows.",
-      "status": "source-required",
-      "blocker": "No verified parametric design or reverse-engineering implementation was present in the accessible repositories.",
-      "apps": []
+      "status": "available",
+      "description": "Inspect dimensions and structure in user-supplied SVG design files.",
+      "apps": [
+        {
+          "id": "svg-inspector",
+          "route": "design-reverse-engineering",
+          "name": "SVG design inspector",
+          "description": "Measure a source SVG viewBox and inspect its element structure without executing embedded content.",
+          "view": "module-workspace",
+          "permission": "design.assets.inspect",
+          "navigation": false,
+          "status": "available"
+        }
+      ]
     },
     {
       "id": "themes-i18n",
       "name": "Themes & localization",
-      "description": "Theme customization and translated interface content.",
-      "status": "source-required",
-      "blocker": "The archive includes theme and translation prototypes but no verified translation catalogs or tested integration.",
-      "apps": []
+      "status": "available",
+      "description": "Live light/dark theme selection and English/Arabic language direction.",
+      "apps": [
+        {
+          "id": "theme-language",
+          "route": "themes-i18n",
+          "name": "Theme & language",
+          "description": "Change the current interface theme and switch between left-to-right and right-to-left layout.",
+          "view": "module-workspace",
+          "permission": "preferences.customize",
+          "navigation": false,
+          "status": "available"
+        }
+      ]
+    },
+    {
+      "id": "digital-media",
+      "name": "Digital Media Network",
+      "status": "available",
+      "description": "Local media preview and subtitle conversion utilities.",
+      "apps": [
+        {
+          "id": "media-workbench",
+          "route": "digital-media",
+          "name": "Media workbench",
+          "description": "Preview a local media file and convert supplied SRT subtitles to WebVTT without uploading data.",
+          "view": "module-workspace",
+          "permission": "media.local.process",
+          "navigation": false,
+          "status": "available"
+        }
+      ]
+    },
+    {
+      "id": "global-trade",
+      "name": "Global trade",
+      "status": "available",
+      "description": "User-input landed-cost calculation for cross-border shipments.",
+      "apps": [
+        {
+          "id": "landed-cost",
+          "route": "global-trade",
+          "name": "Landed cost calculator",
+          "description": "Calculate customs value, duty, fees, total shipment cost, and unit cost from declared inputs.",
+          "view": "module-workspace",
+          "permission": "trade.costing.calculate",
+          "navigation": false,
+          "status": "available"
+        }
+      ]
     }
   ]
 }

@@ -1,6 +1,6 @@
 const idPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const permissionPattern = /^[a-z0-9]+(?:[.-][a-z0-9]+)*$/;
-const supportedViews = new Set(["overview", "catalog", "supabase-table"]);
+const supportedViews = new Set(["overview", "catalog", "supabase-table", "module-workspace"]);
 
 export async function loadCatalog(fetcher = fetch) {
   const response = await fetcher("./src/modules/atomic-catalog.json");
@@ -31,6 +31,7 @@ export function validateAtomicCatalog(catalog) {
       || typeof module.description !== "string"
       || !["available", "source-required"].includes(module.status)
       || !Array.isArray(module.apps)
+      || (module.references !== undefined && !Array.isArray(module.references))
     ) {
       throw new Error("Atomic catalog contains an invalid module.");
     }
@@ -38,6 +39,18 @@ export function validateAtomicCatalog(catalog) {
 
     if (module.status === "source-required" && typeof module.blocker !== "string") {
       throw new Error(`Module "${module.id}" must explain why its source is required.`);
+    }
+
+    for (const reference of module.references ?? []) {
+      let referenceUrl;
+      try {
+        referenceUrl = new URL(reference.url);
+      } catch {
+        throw new Error(`Module "${module.id}" contains an invalid reference URL.`);
+      }
+      if (typeof reference.name !== "string" || referenceUrl.protocol !== "https:") {
+        throw new Error(`Module "${module.id}" contains an invalid reference.`);
+      }
     }
 
     for (const app of module.apps) {
@@ -52,6 +65,7 @@ export function validateAtomicCatalog(catalog) {
         || !supportedViews.has(app.view)
         || (app.permission !== null && !permissionPattern.test(app.permission))
         || !["available", "source-required"].includes(app.status)
+        || (app.navigation !== undefined && typeof app.navigation !== "boolean")
       ) {
         throw new Error(`Module "${module.id}" contains an invalid or duplicate app.`);
       }

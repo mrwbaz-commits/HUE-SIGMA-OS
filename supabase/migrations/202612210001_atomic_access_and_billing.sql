@@ -143,7 +143,14 @@ values
   ('billing.subscriptions.read', 'billing', 'Read the current user subscriptions'),
   ('billing.subscriptions.read_all', 'billing', 'Read all subscriptions'),
   ('billing.subscriptions.manage', 'billing', 'Create and update subscriptions'),
-  ('access.roles.read', 'access', 'Read role assignments and permission definitions')
+  ('access.roles.read', 'access', 'Read role assignments and permission definitions'),
+  ('ai.routing.use', 'ai-routing', 'Use the server-side multi-provider AI router'),
+  ('accounting.costing.calculate', 'accounting-erp', 'Use the unit costing calculator'),
+  ('simulation.compounds.read', 'simulation-3d', 'Read live PubChem molecular structures'),
+  ('design.assets.inspect', 'design-reverse-engineering', 'Inspect user-supplied SVG design files'),
+  ('preferences.customize', 'themes-i18n', 'Change workspace theme and language direction'),
+  ('media.local.process', 'digital-media', 'Process local media and subtitle files in the browser'),
+  ('trade.costing.calculate', 'global-trade', 'Calculate user-input shipment landed costs')
 on conflict (permission_key) do update
 set module_key = excluded.module_key,
     description = excluded.description;

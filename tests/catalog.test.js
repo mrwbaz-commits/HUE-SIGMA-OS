@@ -6,8 +6,9 @@ import { loadCatalog, validateAtomicCatalog } from "../src/core/catalog.js";
 const catalogUrl = new URL("../src/modules/atomic-catalog.json", import.meta.url);
 const catalog = JSON.parse(await readFile(catalogUrl, "utf8"));
 
-test("one atomic catalog owns unique module routes and RBAC permissions", async () => {
+test("the canonical catalog contains unique module routes and migrated permissions", async () => {
   assert.doesNotThrow(() => validateAtomicCatalog(catalog));
+  assert.equal(catalog.modules.length, 9);
 
   const permissions = new Set(
     catalog.modules.flatMap((module) => module.apps)
@@ -34,7 +35,7 @@ test("catalog loader reads the single catalog and returns its modules", async ()
   assert.deepEqual(modules, catalog.modules);
 });
 
-test("catalog rejects duplicate modules, routes, permissions, and incomplete sources", () => {
+test("catalog rejects duplicate IDs, routes, permissions, and incomplete sources", () => {
   const duplicateModule = structuredClone(catalog);
   duplicateModule.modules[1].id = duplicateModule.modules[0].id;
   assert.throws(() => validateAtomicCatalog(duplicateModule), /invalid module/);
@@ -48,6 +49,6 @@ test("catalog rejects duplicate modules, routes, permissions, and incomplete sou
   assert.throws(() => validateAtomicCatalog(duplicatePermission), /assigned more than once/);
 
   const incompleteModule = structuredClone(catalog);
-  delete incompleteModule.modules[2].blocker;
+  incompleteModule.modules[2].status = "source-required";
   assert.throws(() => validateAtomicCatalog(incompleteModule), /must explain/);
 });
