@@ -6,24 +6,25 @@ records.
 
 ## Run locally
 
-Serve the workspace over HTTP (ES modules do not load from `file://`):
+Install dependencies and run the Vite development server:
 
 ```sh
+npm install
 npm run dev
 ```
 
-Open <http://localhost:4173>. The dependency-free server only exposes the two
-public Supabase Vite variables to the browser. No service-role key or demo
-records are bundled.
+Open the URL printed by Vite. Create a production bundle with `npm run build`.
+Only `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` are read by the browser;
+never expose a service-role key.
 
 ## Connect Supabase
 
 Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` in the environment before
-starting the server or expose them through a Vite build environment. Only the
-public anon key belongs in browser code; never expose a service-role key. Apply
-the SQL migration in `supabase/migrations/` before
-using package and subscription views. Access is denied unless the signed-in
-user has the required atomic permission; assign initial roles through a trusted
+starting Vite or building. The app uses `@supabase/supabase-js` for auth,
+PostgREST, RPC, and Edge Function calls. The header reports live API reachability
+and auth state. Apply `supabase/schema.sql` to a new Supabase project before
+using the database-backed workspaces. Access is denied unless the signed-in user
+has the required atomic permission; assign initial roles through a trusted
 administrative process.
 
 ## Workspaces and data integrity
@@ -39,7 +40,7 @@ PubChem and linked to its source record.
 
 The AI router is a Supabase Edge Function with provider selection, fallback,
 and optional multi-provider response fusion. Deploy it after applying the
-migration and assigning `ai.routing.use` to intended roles. Provider keys must
+unified schema and assigning `ai.routing.use` to intended roles. Provider keys must
 be stored as Supabase function secrets, never in browser config:
 
 ```sh
@@ -53,29 +54,30 @@ Optional model overrides are `AI_ROUTER_GEMINI_MODEL`,
 `AI_ROUTER_*_API_KEY` secret to enable each provider. Prompts are sent to the
 selected provider(s); fusion can make additional provider calls.
 
-Billing, roles, permissions, and AI routing require a configured Supabase
-project. Local calculators and media previews do not upload or persist user
-input. The theme and translation core supports registered tokens and catalogs;
-the visible language control currently changes English/Arabic document
-direction but does not translate all workspace copy.
+The schema includes permission-protected agriculture telemetry/fleet records,
+MIRO ERP persistence, media-network publishing/messaging records, and
+user-owned landed-cost calculations. Tables are empty after installation;
+workspaces require real Supabase records and do not display fabricated demos.
+Local calculators and media previews do not upload or persist user input. The
+theme and translation core supports registered tokens and catalogs; the visible
+language control currently changes English/Arabic document direction but does
+not translate all workspace copy.
 
 ## Read-only source assessment
 
-Six public repositories were enumerated with `READONLY_REPOS_TOKEN` and
-inspected from clones in `/tmp/readonly-repos`; those source clones remain
-unchanged. The `NEXORA-_MERO` archive has 3,143 entries, 1,556
-backup/snapshot-named entries, and 1,042 groups of byte-identical source files;
-it has no repository license and was not copied into this app. It contains
-simulation, theme, and translation prototypes, but no verified
-parametric reverse-engineering engine.
+All 23 repositories visible to `READONLY_REPOS_TOKEN` (17 private, 6 public)
+were shallow-cloned for read-only inspection under `/tmp/readonly-repos`; the
+clones remain unchanged. The agriculture, ERP, and digital-media schema
+contracts were reconciled into `supabase/schema.sql`; source-provided demo
+records, embedded owner rules, provider credentials, and unverified
+simulation/clinical claims were not imported. The schema keeps provider keys
+in Supabase Edge Function secrets and uses atomic permissions or row ownership
+for data access. This change does not yet port the complete React portal suites
+or the agriculture 3D control surface; those source applications depend on
+large feature-specific stacks and include simulated data that must be replaced
+with verified live sources before integration.
 
-`antigravity-sdk-python` (Apache-2.0) provides a Gemini-oriented agent runtime
-and a local OpenAI-compatible connection, not a general multi-provider router.
-`cloudflare-docs` (CC-BY-4.0 documentation, MIT code) contains an AI model
-catalog, not a model orchestration engine. `MERO` has a README and GPL-3.0
-license; `NEXORA` has no implementation source in the inspected clone.
-
-Run the dependency-free checks with:
+Run the checks with:
 
 ```sh
 npm test
