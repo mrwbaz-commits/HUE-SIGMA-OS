@@ -4,32 +4,19 @@ const idPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const permissionPattern = /^[a-z0-9]+(?:[.-][a-z0-9]+)*$/;
 const supportedViews = new Set(["overview", "catalog", "supabase-table", "module-workspace"]);
 
-export async function loadCatalog(fetcher = null) {
-  // إذا تم تمرير fetcher مخصص للاختبارات الآلية فقط
-  if (typeof fetcher === "function") {
-    const response = await fetcher("./src/modules/atomic-catalog.json");
-    if (!response.ok) {
-      throw new Error(`Unable to load atomic catalog (${response.status}).`);
-    }
-    const catalog = await response.json();
-    validateAtomicCatalog(catalog);
-    return catalog.modules;
-  }
-
+export async function loadCatalog() {
   const supabase = getSupabaseClient();
   if (!supabase) {
     return [];
   }
 
-  // التحقق من الجلسة وتفعيل صلاحية المالك الحصري لأول حساب يسجل الدخول
   const { data: { session } } = await supabase.auth.getSession();
   if (!session) {
-    return []; // وضع الزائر العام: لا يتم كشف أي وحدة من كتالوج قمرة القيادة
+    return [];
   }
 
   await supabase.rpc("claim_initial_cockpit_owner");
 
-  // جلب الكتالوج السري المحمي بسياسة RLS للمالك فقط
   const { data, error } = await supabase
     .from("cockpit_catalog")
     .select("*")
@@ -85,7 +72,6 @@ export function validateAtomicCatalog(catalog) {
     }
 
     for (const reference of module.references ?? []) {
-      
       let referenceUrl;
       try {
         referenceUrl = new URL(reference.url);
