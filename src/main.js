@@ -13,6 +13,7 @@ const state = {
   permissions: [],
   session: null,
   activePage: "overview",
+  catalogSearch: "",
   pageData: null,
   pageError: "",
   busy: false,
@@ -28,33 +29,27 @@ function escapeHtml(value) {
   })[character]);
 }
 
-function pageTitle(page) {
-  return {
-    overview: "Overview",
-    catalog: "Module catalog",
-    packages: "Packages",
-    subscriptions: "Subscriptions",
-  }[page] ?? "Overview";
+function apps() {
+  return state.modules.flatMap((module) => module.apps);
 }
 
-function isPageAllowed(page) {
-  const permissions = {
-    packages: "billing.packages.read",
-    subscriptions: "billing.subscriptions.read",
-  };
-  return !permissions[page] || hasPermission(state.permissions, permissions[page]);
+function appForRoute(route) {
+  return apps().find((app) => app.route === route);
+}
+
+function isPageAllowed(route) {
+  const app = appForRoute(route);
+  return Boolean(
+    app
+    && app.status === "available"
+    && (!app.permission || hasPermission(state.permissions, app.permission)),
+  );
 }
 
 function renderNavigation() {
-  const items = [
-    { id: "overview", label: "Overview" },
-    { id: "catalog", label: "Module catalog" },
-  ];
-  if (isPageAllowed("packages")) items.push({ id: "packages", label: "Packages" });
-  if (isPageAllowed("subscriptions")) items.push({ id: "subscriptions", label: "Subscriptions" });
-  return items.map(({ id, label }) => `
-    <button class="nav-link ${state.activePage === id ? "is-active" : ""}" data-page="${id}">
-      <span class="nav-indicator"></span><span>${label}</span>
+  return apps().filter((app) => app.navigation !== false && isPageAllowed(app.route)).map((app) => `
+    <button class="nav-link ${state.activePage === app.route ? "is-active" : ""}" data-page="${escapeHtml(app.route)}">
+      <span class="nav-indicator"></span><span>${escapeHtml(app.name)}</span>
     </button>
   `).join("");
 }
@@ -64,7 +59,7 @@ function renderConnectionPanel() {
     return `
       <div class="connection-panel">
         <span class="status-dot is-warning"></span>
-        <div><strong>Supabase not configured</strong><small>Set project URL and anon key in src/core/config.js.</small></div>
+        <div><strong>Supabase not configured</strong><small>Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY.</small></div>
       </div>
     `;
   }
@@ -131,12 +126,22 @@ function renderOverview() {
 }
 
 function renderCatalog() {
+  const query = state.catalogSearch.trim().toLocaleLowerCase();
+  const visibleModules = state.modules.filter((module) => (
+    !query
+    || [module.name, module.description, module.blocker ?? ""].join(" ").toLocaleLowerCase().includes(query)
+  ));
   return `
     <section class="page-intro">
       <p class="eyebrow">DISCOVER</p><h1>Module catalog</h1>
-      <p class="lede">Every module is loaded from its own atomic catalog. Missing source is called out rather than filled with mock workflows.</p>
+      <p class="lede">A single atomic catalog powers navigation and module readiness. Unverified workflows remain clearly marked.</p>
+      <label class="catalog-search">
+        <span class="visually-hidden">Search modules</span>
+        <input id="module-search" type="search" value="${escapeHtml(state.catalogSearch)}" placeholder="Search modules" autocomplete="off">
+      </label>
     </section>
-    <div class="module-grid">${state.modules.map(renderModuleCard).join("")}</div>
+    <div class="module-grid">${visibleModules.map(renderModuleCard).join("")}</div>
+    <div id="catalog-empty" class="empty-state" ${visibleModules.length > 0 ? "hidden" : ""}><h2>No matching modules</h2><p>Try a different search.</p></div>
   `;
 }
 
@@ -151,7 +156,7 @@ function renderRows() {
     return `<div class="empty-state"><span class="empty-icon" aria-hidden="true">—</span><h2>No records yet</h2><p>This view is connected to Supabase. It will show records when the configured project contains authorized data.</p></div>`;
   }
 
-  if (state.activePage === "packages") {
+  if (appForRoute(state.activePage)?.id === "packages") {
     return `
       <div class="data-grid">
         ${state.pageData.map((item) => `
@@ -189,22 +194,25 @@ function formatDate(value) {
 }
 
 function renderDataPage() {
+  const app = appForRoute(state.activePage);
   if (!client.configured) {
-    return `<div class="notice notice-warning" role="status">Connect a Supabase project in <code>src/core/config.js</code> to load real ${escapeHtml(state.activePage)} records.</div>`;
+    return `<div class="notice notice-warning" role="status">Set the Vite Supabase environment variables to load ${escapeHtml(app.name)}.</div>`;
   }
   if (!state.session) {
-    return `<div class="notice notice-warning" role="status">Sign in with a Supabase account to view ${escapeHtml(state.activePage)}.</div>`;
+    return `<div class="notice notice-warning" role="status">Sign in with a Supabase account to view ${escapeHtml(app.name)}.</div>`;
   }
   if (!isPageAllowed(state.activePage)) {
-    return `<div class="notice notice-warning" role="status">Your account does not have the <code>${escapeHtml(state.activePage === "packages" ? "billing.packages.read" : "billing.subscriptions.read")}</code> permission. Access is denied by default.</div>`;
+    return `<div class="notice notice-warning" role="status">Your account does not have the <code>${escapeHtml(app.permission)}</code> permission. Access is denied by default.</div>`;
   }
   return renderRows();
 }
 
 function renderContent() {
-  if (state.activePage === "overview") return renderOverview();
-  if (state.activePage === "catalog") return renderCatalog();
-  return renderDataPage();
+  const app = appForRoute(state.activePage);
+  if (app?.view === "overview") return renderOverview();
+  if (app?.view === "catalog") return renderCatalog();
+  if (app?.view === "supabase-table") return renderDataPage();
+  return `<div class="notice notice-warning">This catalog view is not available.</div>`;
 }
 
 function render() {
@@ -223,7 +231,7 @@ function render() {
     </aside>
     <main class="main-panel">
       <header class="topbar">
-        <div class="breadcrumb"><span>HUE-SIGMA OS</span><span class="breadcrumb-separator">/</span><strong>${escapeHtml(pageTitle(state.activePage))}</strong></div>
+        <div class="breadcrumb"><span>HUE-SIGMA OS</span><span class="breadcrumb-separator">/</span><strong>${escapeHtml(appForRoute(state.activePage)?.name ?? "Workspace")}</strong></div>
         <div class="topbar-status"><span class="status-dot ${client.configured ? "is-online" : "is-warning"}"></span>${client.configured ? "Backend configured" : "Local catalog"}</div>
       </header>
       <div class="content">
@@ -235,20 +243,31 @@ function render() {
   root.querySelectorAll("[data-page]").forEach((button) => {
     button.addEventListener("click", () => void navigate(button.dataset.page));
   });
+  root.querySelector("#module-search")?.addEventListener("input", (event) => {
+    state.catalogSearch = event.currentTarget.value;
+    const grid = root.querySelector(".module-grid");
+    const query = state.catalogSearch.trim().toLocaleLowerCase();
+    const visibleModules = state.modules.filter((module) => (
+      !query
+      || [module.name, module.description, module.blocker ?? ""].join(" ").toLocaleLowerCase().includes(query)
+    ));
+    grid.innerHTML = visibleModules.map(renderModuleCard).join("");
+    root.querySelector("#catalog-empty").hidden = visibleModules.length > 0;
+  });
   root.querySelector("#sign-in-form")?.addEventListener("submit", (event) => void handleSignIn(event));
   root.querySelector('[data-action="sign-out"]')?.addEventListener("click", () => void handleSignOut());
 }
 
-async function loadPageData(page) {
+async function loadPageData(app) {
   state.pageData = null;
   state.pageError = "";
   render();
   try {
-    if (page === "packages") {
-      state.pageData = await client.select("packages", "select=id,name,description,active,created_at&order=created_at.desc");
-    } else {
-      state.pageData = await client.select("subscriptions", "select=id,status,current_period_start,current_period_end,package:packages(name)&order=created_at.desc");
-    }
+    const query = new URLSearchParams({
+      select: app.select,
+      order: "created_at.desc",
+    });
+    state.pageData = await client.select(app.table, query.toString());
   } catch (error) {
     state.pageError = error.message;
   }
@@ -256,15 +275,14 @@ async function loadPageData(page) {
 }
 
 async function navigate(page) {
-  const knownPages = new Set(["overview", "catalog", "packages", "subscriptions"]);
-  if (!knownPages.has(page)) return;
-  if ((page === "packages" || page === "subscriptions") && !isPageAllowed(page)) return;
+  const app = appForRoute(page);
+  if (!app || !isPageAllowed(page)) return;
   state.activePage = page;
   state.pageData = null;
   state.pageError = "";
   render();
-  if (page === "packages" || page === "subscriptions") {
-    if (client.configured && state.session && isPageAllowed(page)) await loadPageData(page);
+  if (app.view === "supabase-table") {
+    if (client.configured && state.session) await loadPageData(app);
   }
 }
 
