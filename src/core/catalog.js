@@ -1,5 +1,7 @@
-import catalogData from "../modules/atomic-catalog.json";
+import rawCatalog from "../modules/atomic-catalog.json?raw";
 import { getSupabaseClient } from "./supabase.js";
+
+const parsedCatalog = JSON.parse(rawCatalog);
 
 export async function loadCatalog() {
   const supabase = getSupabaseClient();
@@ -12,7 +14,7 @@ export async function loadCatalog() {
     return [];
   }
 
-  return Array.isArray(catalogData?.modules) ? catalogData.modules : [];
+  return Array.isArray(parsedCatalog?.modules) ? parsedCatalog.modules : [];
 }
 
 export function validateAtomicCatalog(catalog) {
