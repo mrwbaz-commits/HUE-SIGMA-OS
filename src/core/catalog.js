@@ -1,16 +1,19 @@
 import rawCatalog from "../modules/atomic-catalog.json?raw";
-import { getSupabaseClient } from "./supabase.js";
+import { SupabaseClient } from "./supabase.js";
 
 const parsedCatalog = JSON.parse(rawCatalog);
 
 export async function loadCatalog() {
-  const supabase = getSupabaseClient();
-  if (!supabase) {
+  const url = import.meta.env?.VITE_SUPABASE_URL;
+  const anonKey = import.meta.env?.VITE_SUPABASE_ANON_KEY;
+
+  if (!url || !anonKey) {
     return [];
   }
 
-  const { data: { session } } = await supabase.auth.getSession();
-  if (!session) {
+  const client = new SupabaseClient({ url, anonKey });
+  const { data } = await client.getSession();
+  if (!data?.session) {
     return [];
   }
 
