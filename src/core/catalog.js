@@ -7,15 +7,8 @@ export async function loadCatalog() {
     return [];
   }
 
-  // التحقق من تسجيل الدخول: لا تظهر وحدات قمرة القيادة إلا بعد المصادقة
   const { data: { session } } = await supabase.auth.getSession();
   if (!session) {
-    return [];
-  }
-
-  // تثبيت وصلاحية المالك الحصري لأول حساب مسجل (mrwbaz@gmail.com)
-  const { data: isOwner } = await supabase.rpc("claim_initial_cockpit_owner");
-  if (!isOwner) {
     return [];
   }
 
