@@ -1,35 +1,20 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { validateModuleCatalog } from "../src/core/catalog.js";
+import { loadCatalog, validateAtomicCatalog } from "../src/core/catalog.js";
 
-const manifest = JSON.parse(await readFile(
-  new URL("../src/modules/manifest.json", import.meta.url),
-  "utf8",
-));
+const catalogUrl = new URL("../src/modules/atomic-catalog.json", import.meta.url);
+const catalog = JSON.parse(await readFile(catalogUrl, "utf8"));
 
-test("every declared module has a valid atomic catalog", async () => {
-  const ids = new Set();
-  const permissions = new Set();
-  const routes = new Set();
-  for (const entry of manifest.modules) {
-    assert.equal(ids.has(entry.id), false, `duplicate module id: ${entry.id}`);
-    ids.add(entry.id);
-    const catalog = JSON.parse(await readFile(
-      new URL(`../src/modules/${entry.catalog}`, import.meta.url),
-      "utf8",
-    ));
-    assert.doesNotThrow(() => validateModuleCatalog(catalog, entry.id));
-    assert.equal(catalog.module.status, "available", `${entry.id} must not be a placeholder`);
-    assert.ok(catalog.apps.length > 0, `${entry.id} must declare a working app`);
-    assert.ok(catalog.apps.every((app) => app.status === "available"), `${entry.id} has unavailable apps`);
-    for (const app of catalog.apps) {
-      assert.equal(routes.has(app.route), false, `duplicate app route: ${app.route}`);
-      routes.add(app.route);
-      if (app.status === "available") permissions.add(app.permission);
-    }
-  }
+test("the canonical catalog contains unique module routes and migrated permissions", async () => {
+  assert.doesNotThrow(() => validateAtomicCatalog(catalog));
+  assert.equal(catalog.modules.length, 9);
 
+  const permissions = new Set(
+    catalog.modules.flatMap((module) => module.apps)
+      .map((app) => app.permission)
+      .filter(Boolean),
+  );
   const migration = await readFile(
     new URL("../supabase/migrations/202612210001_atomic_access_and_billing.sql", import.meta.url),
     "utf8",
@@ -39,14 +24,31 @@ test("every declared module has a valid atomic catalog", async () => {
   }
 });
 
-test("catalog rejects duplicate and malformed app entries", () => {
-  const invalid = {
-    schemaVersion: 1,
-    module: { id: "workspace", name: "Workspace", status: "available" },
-    apps: [
-      { id: "overview", name: "Overview", description: "", permission: "workspace.overview.read", status: "available" },
-      { id: "overview", name: "Duplicate", description: "", permission: "workspace.overview.read", status: "available" },
-    ],
-  };
-  assert.throws(() => validateModuleCatalog(invalid, "workspace"), /invalid app/);
+test("catalog loader reads the single catalog and returns its modules", async () => {
+  let requests = 0;
+  const modules = await loadCatalog(async (url) => {
+    requests += 1;
+    assert.equal(url, "./src/modules/atomic-catalog.json");
+    return { ok: true, json: async () => catalog };
+  });
+  assert.equal(requests, 1);
+  assert.deepEqual(modules, catalog.modules);
+});
+
+test("catalog rejects duplicate IDs, routes, permissions, and incomplete sources", () => {
+  const duplicateModule = structuredClone(catalog);
+  duplicateModule.modules[1].id = duplicateModule.modules[0].id;
+  assert.throws(() => validateAtomicCatalog(duplicateModule), /invalid module/);
+
+  const duplicateRoute = structuredClone(catalog);
+  duplicateRoute.modules[1].apps[0].route = "overview";
+  assert.throws(() => validateAtomicCatalog(duplicateRoute), /duplicate app/);
+
+  const duplicatePermission = structuredClone(catalog);
+  duplicatePermission.modules[1].apps[1].permission = "billing.packages.read";
+  assert.throws(() => validateAtomicCatalog(duplicatePermission), /assigned more than once/);
+
+  const incompleteModule = structuredClone(catalog);
+  incompleteModule.modules[2].status = "source-required";
+  assert.throws(() => validateAtomicCatalog(incompleteModule), /must explain/);
 });

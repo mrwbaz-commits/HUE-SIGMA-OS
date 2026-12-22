@@ -1,4 +1,5 @@
-import { classifyAiTask } from "../_shared/ai-routing.js";
+import { ModelRouter } from "../../../src/core/ai/model-router.js";
+import { classifyAiTask, orderProviders } from "../_shared/ai-routing.js";
 
 type ProviderId = "gemini" | "openai" | "anthropic" | "deepseek" | "xai";
 
@@ -48,14 +49,55 @@ function getProviders(): Provider[] {
   });
 }
 
-function prioritizeProviders(providers: Provider[], task: string): Provider[] {
-  const priorities: Record<string, ProviderId[]> = {
-    science: ["gemini", "anthropic", "openai", "deepseek", "xai"],
-    coding: ["openai", "anthropic", "deepseek", "gemini", "xai"],
-    general: ["anthropic", "gemini", "openai", "xai", "deepseek"],
-  };
-  const order = priorities[task] ?? priorities.general;
-  return [...providers].sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
+function createModelRouter(providers: Provider[], task: string) {
+  const orderedProviders = orderProviders(providers, task);
+  const router = new ModelRouter({
+    providerOrder: orderedProviders.map((provider) => provider.id),
+  });
+  for (const provider of orderedProviders) {
+    router.registerProvider({
+      id: provider.id,
+      models: [{ id: provider.model, capabilities: ["text"] }],
+      complete: async ({ messages }: { messages: Array<{ content: unknown }> }) => {
+        const prompt = messages.at(-1)?.content;
+        if (typeof prompt !== "string") {
+          throw new Error("AI router requires a text prompt.");
+        }
+        return callProvider(provider, prompt);
+      },
+    });
+  }
+  return { router, providers: orderedProviders };
+}
+
+function isProviderResult(value: unknown, expected: Provider): value is ProviderResult {
+  return Boolean(
+    value
+    && typeof value === "object"
+    && "provider" in value
+    && value.provider === expected.id
+    && "model" in value
+    && value.model === expected.model
+    && "text" in value
+    && typeof value.text === "string",
+  );
+}
+
+async function callRoutedProvider(
+  router: InstanceType<typeof ModelRouter>,
+  provider: Provider,
+  prompt: string,
+): Promise<ProviderResult> {
+  const response = await router.complete({
+    provider: provider.id,
+    model: provider.model,
+    capability: "text",
+    messages: [{ role: "user", content: prompt }],
+  });
+  if (!isProviderResult(response.result, provider)) {
+    throw new Error(`Provider "${provider.id}" returned an invalid response.`);
+  }
+  return response.result;
 }
 
 async function callProvider(provider: Provider, prompt: string, fetcher = fetch): Promise<ProviderResult> {
@@ -161,7 +203,7 @@ Deno.serve(async (request: Request) => {
     }
 
     const task = classifyAiTask(prompt);
-    const providers = prioritizeProviders(getProviders(), task);
+    const { router, providers } = createModelRouter(getProviders(), task);
     if (providers.length === 0) {
       return Response.json({ error: "No AI provider is configured in Supabase function secrets." }, { status: 503, headers });
     }
@@ -171,7 +213,7 @@ Deno.serve(async (request: Request) => {
     if (requestBody.fusion === true && providers.length > 1) {
       fusionAttempted = true;
       const results = await Promise.allSettled(
-        providers.slice(0, 3).map((provider) => callProvider(provider, prompt)),
+        providers.slice(0, 3).map((provider) => callRoutedProvider(router, provider, prompt)),
       );
       const successes = results.flatMap((result) => result.status === "fulfilled" ? [result.value] : []);
       const failures = results.flatMap((result) => result.status === "rejected"
@@ -181,7 +223,8 @@ Deno.serve(async (request: Request) => {
       if (successes.length >= 2) {
         try {
           const leadProvider = providers.find((provider) => provider.id === successes[0].provider)!;
-          const synthesis = await callProvider(
+          const synthesis = await callRoutedProvider(
+            router,
             leadProvider,
             `Synthesize the useful, non-contradictory points in these independent drafts. Preserve uncertainty and do not invent facts.\n\n${successes.map((item, index) => `Draft ${index + 1} (${item.provider}/${item.model}):\n${item.text.slice(0, 6000)}`).join("\n\n")}\n\nOriginal request:\n${prompt}`,
           );
@@ -220,7 +263,7 @@ Deno.serve(async (request: Request) => {
     const errors: string[] = fusionErrors;
     for (const provider of providers.slice(fusionAttempted ? 3 : 0)) {
       try {
-        return Response.json({ ...await callProvider(provider, prompt), task, contributors: [provider.id] }, { headers });
+        return Response.json({ ...await callRoutedProvider(router, provider, prompt), task, contributors: [provider.id] }, { headers });
       } catch (error) {
         errors.push(error instanceof Error ? error.message : `${provider.id} request failed.`);
       }

@@ -2,6 +2,7 @@ import { loadCatalog } from "./core/catalog.js";
 import { config } from "./core/config.js";
 import { hasPermission } from "./core/permissions.js";
 import { SupabaseClient } from "./core/supabase.js";
+import { ThemeEngine } from "./core/theme.js";
 import {
   calculateLandedCost,
   calculateUnitCost,
@@ -19,11 +20,27 @@ const client = new SupabaseClient({
   url: config.supabaseUrl,
   anonKey: config.supabaseAnonKey,
 });
+const themeEngine = new ThemeEngine({
+  root: document.documentElement,
+  themes: {
+    dark: {
+      "--surface": "#111522",
+      "--muted": "#929bb0",
+      "--line": "rgba(165, 179, 214, .13)",
+    },
+    light: {
+      "--surface": "#ffffff",
+      "--muted": "#657087",
+      "--line": "rgba(50, 64, 92, .16)",
+    },
+  },
+});
 const state = {
   modules: [],
   permissions: [],
   session: null,
   activePage: "overview",
+  catalogSearch: "",
   pageData: null,
   pageError: "",
   busy: false,
@@ -35,16 +52,6 @@ const state = {
   preferences: { theme: "dark", language: "en" },
   workspaceBusy: {},
 };
-const workspaceModuleIds = new Set([
-  "ai-routing",
-  "accounting-erp",
-  "simulation-3d",
-  "design-reverse-engineering",
-  "themes-i18n",
-  "digital-media",
-  "global-trade",
-]);
-
 function escapeHtml(value) {
   return String(value ?? "").replace(/[&<>"']/g, (character) => ({
     "&": "&amp;",
@@ -55,35 +62,30 @@ function escapeHtml(value) {
   })[character]);
 }
 
-function pageTitle(page) {
-  const module = state.modules.find(({ id }) => id === page);
-  if (module) return module.name;
-  return {
-    overview: "Overview",
-    catalog: "Module catalog",
-    packages: "Packages",
-    subscriptions: "Subscriptions",
-  }[page] ?? "Overview";
+function apps() {
+  return state.modules.flatMap((module) => module.apps);
 }
 
-function isPageAllowed(page) {
-  const permissions = {
-    packages: "billing.packages.read",
-    subscriptions: "billing.subscriptions.read",
-  };
-  return !permissions[page] || hasPermission(state.permissions, permissions[page]);
+function appForRoute(route) {
+  return apps().find((app) => app.route === route);
+}
+
+function moduleForApp(app) {
+  return state.modules.find((module) => module.apps.includes(app));
+}
+
+function isPageAllowed(route) {
+  const app = appForRoute(route);
+  if (!app || app.status !== "available") return false;
+  const module = moduleForApp(app);
+  const requiresPermission = app.view === "supabase-table" || module?.id === "ai-routing";
+  return !requiresPermission || hasPermission(state.permissions, app.permission);
 }
 
 function renderNavigation() {
-  const items = [
-    { id: "overview", label: "Overview" },
-    { id: "catalog", label: "Module catalog" },
-  ];
-  if (isPageAllowed("packages")) items.push({ id: "packages", label: "Packages" });
-  if (isPageAllowed("subscriptions")) items.push({ id: "subscriptions", label: "Subscriptions" });
-  return items.map(({ id, label }) => `
-    <button class="nav-link ${state.activePage === id ? "is-active" : ""}" data-page="${id}">
-      <span class="nav-indicator"></span><span>${label}</span>
+  return apps().filter((app) => app.navigation !== false && isPageAllowed(app.route)).map((app) => `
+    <button class="nav-link ${state.activePage === app.route ? "is-active" : ""}" data-page="${escapeHtml(app.route)}">
+      <span class="nav-indicator"></span><span>${escapeHtml(app.name)}</span>
     </button>
   `).join("");
 }
@@ -93,7 +95,7 @@ function renderConnectionPanel() {
     return `
       <div class="connection-panel">
         <span class="status-dot is-warning"></span>
-        <div><strong>Supabase not configured</strong><small>Set project URL and anon key in src/core/config.js.</small></div>
+        <div><strong>Supabase not configured</strong><small>Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY.</small></div>
       </div>
     `;
   }
@@ -120,13 +122,12 @@ function renderModuleCard(module) {
   const ready = module.status === "available";
   const appCount = module.apps.length;
   const appSummary = appCount === 1 ? "1 app" : `${appCount} apps`;
-  const action = workspaceModuleIds.has(module.id)
-    ? `<button class="text-button module-open" data-page="${escapeHtml(module.apps[0]?.route ?? module.id)}">Open workspace <span aria-hidden="true">→</span></button>`
-    : module.id === "billing" && isPageAllowed("packages")
-      ? `<button class="text-button module-open" data-page="${escapeHtml(module.apps.find(({ id }) => id === "packages")?.route ?? "packages")}">Open packages <span aria-hidden="true">→</span></button>`
-      : module.id === "workspace"
-        ? `<button class="text-button module-open" data-page="${escapeHtml(module.apps.find(({ id }) => id === "module-catalog")?.route ?? "catalog")}">Browse modules <span aria-hidden="true">→</span></button>`
-        : "";
+  const targetApp = module.apps.find(({ view }) => view === "module-workspace")
+    ?? module.apps.find(({ id }) => id === "packages")
+    ?? module.apps.find(({ id }) => id === "module-catalog");
+  const action = targetApp
+    ? `<button class="text-button module-open" data-page="${escapeHtml(targetApp.route)}">Open workspace <span aria-hidden="true">→</span></button>`
+    : "";
   return `
     <article class="module-card">
       <div class="module-card-top">
@@ -142,7 +143,7 @@ function renderModuleCard(module) {
 }
 
 function renderOverview() {
-  const ready = state.modules.filter((module) => workspaceModuleIds.has(module.id)).length;
+  const ready = state.modules.filter((module) => module.apps.some((app) => app.view === "module-workspace")).length;
   return `
     <section class="welcome-row">
       <div>
@@ -164,13 +165,30 @@ function renderOverview() {
   `;
 }
 
+function moduleMatches(module, query) {
+  const searchText = [
+    module.name,
+    module.description,
+    module.blocker ?? "",
+    ...module.apps.flatMap((app) => [app.name, app.description]),
+  ].join(" ").toLocaleLowerCase();
+  return searchText.includes(query);
+}
+
 function renderCatalog() {
+  const query = state.catalogSearch.trim().toLocaleLowerCase();
+  const visibleModules = state.modules.filter((module) => !query || moduleMatches(module, query));
   return `
     <section class="page-intro">
       <p class="eyebrow">DISCOVER</p><h1>Module catalog</h1>
-      <p class="lede">Open interactive workspaces. Data-dependent actions require an authenticated account and their assigned atomic permission.</p>
+      <p class="lede">A single atomic catalog powers navigation and module workspaces. Search for a task or domain.</p>
+      <label class="catalog-search">
+        <span class="visually-hidden">Search modules</span>
+        <input id="module-search" type="search" value="${escapeHtml(state.catalogSearch)}" placeholder="Search modules" autocomplete="off">
+      </label>
     </section>
-    <div class="module-grid">${state.modules.map(renderModuleCard).join("")}</div>
+    <div class="module-grid">${visibleModules.map(renderModuleCard).join("")}</div>
+    <div id="catalog-empty" class="empty-state" ${visibleModules.length > 0 ? "hidden" : ""}><h2>No matching modules</h2><p>Try a different search.</p></div>
   `;
 }
 
@@ -185,7 +203,7 @@ function renderRows() {
     return `<div class="empty-state"><span class="empty-icon" aria-hidden="true">—</span><h2>No records yet</h2><p>This view is connected to Supabase. It will show records when the configured project contains authorized data.</p></div>`;
   }
 
-  if (state.activePage === "packages") {
+  if (appForRoute(state.activePage)?.id === "packages") {
     return `
       <div class="data-grid">
         ${state.pageData.map((item) => `
@@ -223,25 +241,27 @@ function formatDate(value) {
 }
 
 function renderDataPage() {
+  const app = appForRoute(state.activePage);
   if (!client.configured) {
-    return `<div class="notice notice-warning" role="status">Connect a Supabase project in <code>src/core/config.js</code> to load real ${escapeHtml(state.activePage)} records.</div>`;
+    return `<div class="notice notice-warning" role="status">Set the Vite Supabase environment variables to load ${escapeHtml(app.name)}.</div>`;
   }
   if (!state.session) {
-    return `<div class="notice notice-warning" role="status">Sign in with a Supabase account to view ${escapeHtml(state.activePage)}.</div>`;
+    return `<div class="notice notice-warning" role="status">Sign in with a Supabase account to view ${escapeHtml(app.name)}.</div>`;
   }
   if (!isPageAllowed(state.activePage)) {
-    return `<div class="notice notice-warning" role="status">Your account does not have the <code>${escapeHtml(state.activePage === "packages" ? "billing.packages.read" : "billing.subscriptions.read")}</code> permission. Access is denied by default.</div>`;
+    return `<div class="notice notice-warning" role="status">Your account does not have the <code>${escapeHtml(app.permission)}</code> permission. Access is denied by default.</div>`;
   }
   return renderRows();
 }
 
 function renderContent() {
-  if (state.activePage === "overview") return renderOverview();
-  if (state.activePage === "catalog") return renderCatalog();
-  const module = state.modules.find(({ id }) => id === state.activePage);
-  if (module) {
-    const app = module.apps.find(({ status }) => status === "available");
-    if (module.id === "ai-routing" && app && !hasPermission(state.permissions, app.permission)) {
+  const app = appForRoute(state.activePage);
+  if (app?.view === "overview") return renderOverview();
+  if (app?.view === "catalog") return renderCatalog();
+  if (app?.view === "supabase-table") return renderDataPage();
+  if (app?.view === "module-workspace") {
+    const module = moduleForApp(app);
+    if (module?.id === "ai-routing" && !isPageAllowed(app.route)) {
       const reason = !client.configured
         ? "Configure Supabase before using the protected AI router."
         : !state.session
@@ -259,7 +279,7 @@ function renderContent() {
       values: state.workspaceValues[module.id] ?? {},
     });
   }
-  return renderDataPage();
+  return `<div class="notice notice-warning">This catalog view is not available.</div>`;
 }
 
 function render() {
@@ -278,7 +298,7 @@ function render() {
     </aside>
     <main class="main-panel">
       <header class="topbar">
-        <div class="breadcrumb"><span>HUE-SIGMA OS</span><span class="breadcrumb-separator">/</span><strong>${escapeHtml(pageTitle(state.activePage))}</strong></div>
+        <div class="breadcrumb"><span>HUE-SIGMA OS</span><span class="breadcrumb-separator">/</span><strong>${escapeHtml(appForRoute(state.activePage)?.name ?? "Workspace")}</strong></div>
         <div class="topbar-status"><span class="status-dot ${client.configured ? "is-online" : "is-warning"}"></span>${client.configured ? "Backend configured" : "Local catalog"}</div>
       </header>
       <div class="content">
@@ -290,6 +310,14 @@ function render() {
   root.querySelectorAll("[data-page]").forEach((button) => {
     button.addEventListener("click", () => void navigate(button.dataset.page));
   });
+  root.querySelector("#module-search")?.addEventListener("input", (event) => {
+    state.catalogSearch = event.currentTarget.value;
+    const grid = root.querySelector(".module-grid");
+    const query = state.catalogSearch.trim().toLocaleLowerCase();
+    const visibleModules = state.modules.filter((module) => !query || moduleMatches(module, query));
+    grid.innerHTML = visibleModules.map(renderModuleCard).join("");
+    root.querySelector("#catalog-empty").hidden = visibleModules.length > 0;
+  });
   root.querySelector("#sign-in-form")?.addEventListener("submit", (event) => void handleSignIn(event));
   root.querySelector('[data-action="sign-out"]')?.addEventListener("click", () => void handleSignOut());
   root.querySelectorAll("[data-workspace-form]").forEach((form) => {
@@ -299,7 +327,7 @@ function render() {
   root.querySelector("[data-media-file]")?.addEventListener("change", (event) => handleMediaFile(event));
   root.querySelector("[data-theme-select]")?.addEventListener("change", (event) => {
     state.preferences.theme = event.currentTarget.value;
-    document.documentElement.dataset.theme = state.preferences.theme;
+    themeEngine.apply(state.preferences.theme);
   });
   root.querySelector("[data-language-select]")?.addEventListener("change", (event) => {
     state.preferences.language = event.currentTarget.value;
@@ -313,16 +341,16 @@ function render() {
   });
 }
 
-async function loadPageData(page) {
+async function loadPageData(app) {
   state.pageData = null;
   state.pageError = "";
   render();
   try {
-    if (page === "packages") {
-      state.pageData = await client.select("packages", "select=id,name,description,active,created_at&order=created_at.desc");
-    } else {
-      state.pageData = await client.select("subscriptions", "select=id,status,current_period_start,current_period_end,package:packages(name)&order=created_at.desc");
-    }
+    const query = new URLSearchParams({
+      select: app.select,
+      order: "created_at.desc",
+    });
+    state.pageData = await client.select(app.table, query.toString());
   } catch (error) {
     state.pageError = error.message;
   }
@@ -331,25 +359,16 @@ async function loadPageData(page) {
 
 async function navigate(page, { historyMode = "push" } = {}) {
   const resolved = resolveCatalogRoute(page);
-  const pageId = resolved.pageId;
-  const knownPages = new Set(["overview", "catalog", "packages", "subscriptions", ...state.modules.map(({ id }) => id)]);
-  if (!knownPages.has(pageId)) return false;
-  if ((pageId === "packages" || pageId === "subscriptions") && !isPageAllowed(pageId)) return false;
-  const module = state.modules.find(({ id }) => id === pageId);
-  const app = module?.apps.find(({ status }) => status === "available");
-  if (module?.id === "ai-routing" && app && !hasPermission(state.permissions, app.permission)) {
-    state.activePage = pageId;
-    updateRouteHistory(resolved.route, historyMode);
-    render();
-    return true;
-  }
-  state.activePage = pageId;
-  updateRouteHistory(resolved.route, historyMode);
+  if (!resolved) return false;
+  const { app } = resolved;
+  if (!isPageAllowed(app.route) && app.view !== "module-workspace") return false;
+  state.activePage = app.route;
+  updateRouteHistory(app.route, historyMode);
   state.pageData = null;
   state.pageError = "";
   render();
-  if (pageId === "packages" || pageId === "subscriptions") {
-    if (client.configured && state.session && isPageAllowed(pageId)) await loadPageData(pageId);
+  if (app.view === "supabase-table" && client.configured && state.session) {
+    await loadPageData(app);
   }
   return true;
 }
@@ -362,20 +381,8 @@ function updateRouteHistory(route, mode) {
 }
 
 function resolveCatalogRoute(value) {
-  const entries = state.modules.flatMap((module) => module.apps.map((app) => ({ ...app, moduleId: module.id })));
-  const pageForEntry = (app) => ({
-    overview: "overview",
-    "module-catalog": "catalog",
-    packages: "packages",
-    subscriptions: "subscriptions",
-  }[app.id] ?? app.moduleId);
-  const entry = entries.find((app) => app.route === value)
-    ?? entries.find((app) => pageForEntry(app) === value);
-  if (!entry) return { pageId: value, route: value };
-  return {
-    pageId: pageForEntry(entry),
-    route: entry.route,
-  };
+  const app = apps().find((entry) => entry.route === value || entry.id === value);
+  return app ? { app, route: app.route } : null;
 }
 
 async function handleWorkspaceSubmit(event) {
@@ -513,6 +520,9 @@ async function start() {
   try {
     state.modules = await loadCatalog();
     state.session = client.session;
+    themeEngine.apply(state.preferences.theme);
+    document.documentElement.lang = state.preferences.language;
+    document.documentElement.dir = "ltr";
     if (client.configured && state.session) {
       try {
         state.permissions = await client.getPermissions();

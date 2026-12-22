@@ -12,7 +12,7 @@ import { classifyAiTask } from "../supabase/functions/_shared/ai-routing.js";
 import { renderModuleWorkspace } from "../src/modules/workspaces.js";
 import { readFile } from "node:fs/promises";
 
-const manifest = JSON.parse(await readFile(new URL("../src/modules/manifest.json", import.meta.url), "utf8"));
+const catalog = JSON.parse(await readFile(new URL("../src/modules/atomic-catalog.json", import.meta.url), "utf8"));
 
 const atomLine = (x, y, z, element) => (
   `${x.toFixed(4).padStart(10)}${y.toFixed(4).padStart(10)}${z.toFixed(4).padStart(10)} ${element.padStart(3)}`
@@ -127,13 +127,9 @@ test("each integrated module renders its catalog-backed workspace", async () => 
     "digital-media",
     "global-trade",
   ]) {
-    const entry = manifest.modules.find((module) => module.id === id);
-    const catalog = JSON.parse(await readFile(
-      new URL(`../src/modules/${entry.catalog}`, import.meta.url),
-      "utf8",
-    ));
-    const html = renderModuleWorkspace(catalog.module);
+    const module = catalog.modules.find((entry) => entry.id === id);
+    const html = renderModuleWorkspace(module);
     assert.doesNotMatch(html, /No workspace is registered/);
-    assert.ok(html.includes(catalog.module.name.replaceAll("&", "&amp;")));
+    assert.ok(html.includes(module.name.replaceAll("&", "&amp;")));
   }
 });

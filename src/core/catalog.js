@@ -1,77 +1,94 @@
-const moduleIdPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const idPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const permissionPattern = /^[a-z0-9]+(?:[.-][a-z0-9]+)*$/;
-const routePattern = /^\/[a-z0-9]+(?:[/-][a-z0-9]+)*$/;
+const supportedViews = new Set(["overview", "catalog", "supabase-table", "module-workspace"]);
 
 export async function loadCatalog(fetcher = fetch) {
-  const manifestResponse = await fetcher("./src/modules/manifest.json");
-  if (!manifestResponse.ok) {
-    throw new Error(`Unable to load module manifest (${manifestResponse.status}).`);
+  const response = await fetcher("./src/modules/atomic-catalog.json");
+  if (!response.ok) {
+    throw new Error(`Unable to load atomic catalog (${response.status}).`);
   }
-
-  const manifest = await manifestResponse.json();
-  if (!manifest || manifest.schemaVersion !== 1 || !Array.isArray(manifest.modules)) {
-    throw new Error("Module manifest has an unsupported format.");
-  }
-
-  const seen = new Set();
-  const modules = await Promise.all(manifest.modules.map(async (entry) => {
-    if (!entry || !moduleIdPattern.test(entry.id) || typeof entry.catalog !== "string") {
-      throw new Error("Module manifest contains an invalid entry.");
-    }
-    if (seen.has(entry.id)) {
-      throw new Error(`Module manifest contains duplicate id "${entry.id}".`);
-    }
-    seen.add(entry.id);
-
-    const response = await fetcher(`./src/modules/${entry.catalog}`);
-    if (!response.ok) {
-      throw new Error(`Unable to load catalog for "${entry.id}" (${response.status}).`);
-    }
-    const catalog = await response.json();
-    validateModuleCatalog(catalog, entry.id);
-    return { ...catalog.module, apps: catalog.apps };
-  }));
-
-  return modules;
+  const catalog = await response.json();
+  validateAtomicCatalog(catalog);
+  return catalog.modules;
 }
 
-export function validateModuleCatalog(catalog, expectedId) {
-  if (
-    !catalog
-    || catalog.schemaVersion !== 1
-    || !catalog.module
-    || catalog.module.id !== expectedId
-    || !moduleIdPattern.test(catalog.module.id)
-    || typeof catalog.module.name !== "string"
-    || !["available", "source-required"].includes(catalog.module.status)
-    || !Array.isArray(catalog.apps)
-  ) {
-    throw new Error(`Catalog "${expectedId}" has an unsupported format.`);
+export function validateAtomicCatalog(catalog) {
+  if (!catalog || catalog.schemaVersion !== 1 || !Array.isArray(catalog.modules)) {
+    throw new Error("Atomic catalog has an unsupported format.");
   }
 
+  const moduleIds = new Set();
   const appIds = new Set();
-  const appRoutes = new Set();
-  for (const app of catalog.apps) {
-    if (
-      !app
-      || !moduleIdPattern.test(app.id)
-      || typeof app.name !== "string"
-      || typeof app.description !== "string"
-      || !permissionPattern.test(app.permission)
-      || typeof app.route !== "string"
-      || !routePattern.test(app.route)
-      || appIds.has(app.id)
-      || appRoutes.has(app.route)
-      || !["available", "source-required"].includes(app.status)
-    ) {
-      throw new Error(`Catalog "${expectedId}" contains an invalid app.`);
-    }
-    appIds.add(app.id);
-    appRoutes.add(app.route);
-  }
+  const routes = new Set();
+  const permissions = new Set();
 
-  if (catalog.module.status === "source-required" && typeof catalog.module.blocker !== "string") {
-    throw new Error(`Catalog "${expectedId}" must explain why its source is required.`);
+  for (const module of catalog.modules) {
+    if (
+      !module
+      || !idPattern.test(module.id)
+      || moduleIds.has(module.id)
+      || typeof module.name !== "string"
+      || typeof module.description !== "string"
+      || !["available", "source-required"].includes(module.status)
+      || !Array.isArray(module.apps)
+      || (module.references !== undefined && !Array.isArray(module.references))
+    ) {
+      throw new Error("Atomic catalog contains an invalid module.");
+    }
+    moduleIds.add(module.id);
+
+    if (module.status === "source-required" && typeof module.blocker !== "string") {
+      throw new Error(`Module "${module.id}" must explain why its source is required.`);
+    }
+
+    for (const reference of module.references ?? []) {
+      let referenceUrl;
+      try {
+        referenceUrl = new URL(reference.url);
+      } catch {
+        throw new Error(`Module "${module.id}" contains an invalid reference URL.`);
+      }
+      if (typeof reference.name !== "string" || referenceUrl.protocol !== "https:") {
+        throw new Error(`Module "${module.id}" contains an invalid reference.`);
+      }
+    }
+
+    for (const app of module.apps) {
+      if (
+        !app
+        || !idPattern.test(app.id)
+        || appIds.has(app.id)
+        || !idPattern.test(app.route)
+        || routes.has(app.route)
+        || typeof app.name !== "string"
+        || typeof app.description !== "string"
+        || !supportedViews.has(app.view)
+        || (app.permission !== null && !permissionPattern.test(app.permission))
+        || !["available", "source-required"].includes(app.status)
+        || (app.navigation !== undefined && typeof app.navigation !== "boolean")
+      ) {
+        throw new Error(`Module "${module.id}" contains an invalid or duplicate app.`);
+      }
+
+      if (app.permission && permissions.has(app.permission)) {
+        throw new Error(`Atomic permission "${app.permission}" is assigned more than once.`);
+      }
+      appIds.add(app.id);
+      routes.add(app.route);
+      if (app.permission) permissions.add(app.permission);
+
+      if (app.view === "supabase-table" && (
+        typeof app.table !== "string"
+        || !idPattern.test(app.table)
+        || typeof app.select !== "string"
+        || app.select.length === 0
+      )) {
+        throw new Error(`App "${app.id}" has an invalid Supabase data source.`);
+      }
+      if (app.status === "source-required" && typeof app.blocker !== "string") {
+        throw new Error(`App "${app.id}" must explain why its source is required.`);
+      }
+    }
   }
 
   return catalog;
